@@ -6,6 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Al crear o subir una capa de QGIS se llevan sus colores (símbolo único o por
+  categorías de un campo que se sube: relleno, opacidad, borde y grosor) y sus
+  grupos del árbol del proyecto, como carpetas en la web. Lo que no se puede
+  llevar (graduado, por reglas) se avisa antes de subir. Necesita un servidor
+  que lo entienda; uno anterior crea la capa como antes.
 - "Condiciones combinadas…" en el menú de la capa: el mismo árbol de filtros
   que la web (y, o, grupos), guardado en la capa. Necesita un servidor que lo
   entienda; si no, la capa no abre en vez de abrir sin filtrar.
