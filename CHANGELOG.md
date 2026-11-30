@@ -74,6 +74,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   vacía. Ahora se corrige al pasarlo a grados y se dice cuántos. Si la geometría
   ya está rota en QGIS, se avisa antes de crear la capa, con el elemento.
 - Cuando GreenCityControl rechaza una geometría, el aviso dice dónde está.
+- Lo mismo al guardar una edición en una capa abierta en metros (pegar, dibujar,
+  mover vértices): el polígono que se corta al pasarlo a grados se corrige en vez
+  de tumbar el guardado. Y la corrección ya no deja una parte suelta sin área.
 - El estilo por defecto no pintaba los valores de una selección múltiple: en
   QGIS 4 una lista no se convierte en texto. Ahora casa como en la web, y una
   lista vacía cuenta como vacía.
