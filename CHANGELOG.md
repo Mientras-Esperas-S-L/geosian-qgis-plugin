@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- "Condiciones combinadas…" en el menú de la capa: el mismo árbol de filtros
+  que la web (y, o, grupos), guardado en la capa. Necesita un servidor que lo
+  entienda; si no, la capa no abre en vez de abrir sin filtrar.
 - Cada selección múltiple (un campo que guarda una lista, como "marked_as")
   trae al lado un campo de texto, "<campo>_texto", que se puede clasificar por
   categorías. Al escribir un valor que no está en la lista, QGIS avisa.
