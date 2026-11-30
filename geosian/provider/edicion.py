@@ -762,6 +762,22 @@ def _enumerar(ids, maximo=10):
     return ", ".join(ids[:maximo]) + f" y {len(ids) - maximo} más"
 
 
+def _donde(errores):
+    """El punto de una geometría rechazada (``location`` del servidor, en grados).
+
+    Sin él, «elemento nuevo: Las partes se solapan…» no decía cuál de cientos era.
+    """
+    for error in errores:
+        punto = error.get("location")
+        if isinstance(punto, (list, tuple)) and len(punto) == 2:
+            try:
+                lon, lat = float(punto[0]), float(punto[1])
+            except (TypeError, ValueError):
+                continue
+            return f" (en {lon:.5f}, {lat:.5f})"
+    return ""
+
+
 def texto_de_error(exc):
     """El motivo de un 400 o 403 de confirmar, legible."""
     import json
@@ -786,7 +802,7 @@ def texto_de_error(exc):
                 quienes.append(("elemento " if len(ids) == 1 else "elementos ") + _enumerar(ids))
             if altas:
                 quienes.append("elemento nuevo" if altas == 1 else f"{altas} elementos nuevos")
-            textos.append(f"{' y '.join(quienes)}: {texto}" if quienes else texto)
+            textos.append((f"{' y '.join(quienes)}: {texto}" if quienes else texto) + _donde(lista))
         total = cuerpo.get("total")
         if isinstance(total, int) and total > len(errores):
             textos.append(f"{total} elementos con errores en total")
