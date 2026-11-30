@@ -84,6 +84,50 @@ def geometria_para_geosian(geometria, transformacion, multi):
     return geometria
 
 
+def valida_en_grados(geometria, multi):
+    """La geometría, ya en 4326, como la acepta Geosian, o None si no hay forma.
+
+    Un polígono válido en su sistema (metros) puede dejar de serlo al pasarlo a grados:
+    una esquina que retrocede unos milímetros sobre su propio borde queda válida por
+    redondeo en un sistema y se corta a sí misma en el otro. Geosian la rechaza («Las
+    partes se solapan o el contorno se corta a sí mismo») y, con ella, el lote entero
+    (capa de Jardines Emblemáticos, 30/11/2026). Se rehace con ``makeValid`` y se queda
+    con las partes de su tipo: lo que se pierde es ese pico, sin área.
+    """
+    if geometria.isGeosValid():
+        return geometria
+    tipo = geometria.type()
+    arreglada = geometria.makeValid()
+    if not arreglada.isNull() and QgsWkbTypes.flatType(arreglada.wkbType()) == QgsWkbTypes.GeometryCollection:
+        arreglada = arreglada.convertGeometryCollectionToSubclass(tipo)
+    if arreglada.isNull() or arreglada.isEmpty() or arreglada.type() != tipo:
+        return None
+    if multi:
+        arreglada.convertToMultiType()
+    elif arreglada.isMultipart():
+        return None
+    return arreglada if arreglada.isGeosValid() else None
+
+
+def rotas_en_su_sistema(capa):
+    """Los id de los elementos de una capa de QGIS con la geometría rota ya en origen."""
+    peticion = QgsFeatureRequest().setNoAttributes()
+    rotas = []
+    for elemento in capa.getFeatures(peticion):
+        geometria = elemento.geometry()
+        if not geometria.isNull() and not geometria.isEmpty() and not geometria.isGeosValid():
+            rotas.append(elemento.id())
+    return rotas
+
+
+def geometrias_rotas(ids):
+    como = "en QGIS (Vectorial › Herramientas de geometría › Reparar geometrías) y repite."
+    if len(ids) == 1:
+        return f"El elemento {ids[0]} tiene la geometría rota. Arréglalo {como}"
+    muestra = ", ".join(str(i) for i in ids[:5])
+    return f"{len(ids)} elementos tienen la geometría rota (por ejemplo: {muestra}). Arréglalos {como}"
+
+
 def fuera_de_su_sistema(ids):
     muestra = ", ".join(str(i) for i in ids[:5])
     return (

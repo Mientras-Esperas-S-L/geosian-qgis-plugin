@@ -298,6 +298,12 @@ class CrearCapaDialog(QDialog):
                 self.grande = {**datos, "elementos": self.total_elementos}
                 self.accept()
                 return
+            if self.con_elementos.isChecked():
+                # Geosian rechazaría el lote entero y la capa se quedaría creada y vacía.
+                rotas = C.rotas_en_su_sistema(self.capa_qgis.currentLayer())
+                if rotas:
+                    self.estado.setText(f"No se ha creado la capa. {C.geometrias_rotas(rotas)}")
+                    return
 
         self.botones.setEnabled(False)
         self.estado.setText("Creando la capa…")
@@ -321,7 +327,7 @@ def subir_elementos(origen, destino, correspondencia):
     transformacion = QgsCoordinateTransform(origen.crs(), destino.crs(), QgsProject.instance())
     campos = destino.fields()
     multi = QgsWkbTypes.isMultiType(destino.wkbType())
-    nuevos, sin_geometria, fuera_de_su_sistema = [], 0, []
+    nuevos, sin_geometria, fuera_de_su_sistema, rotas, ajustadas = [], 0, [], [], 0
     for elemento in origen.getFeatures():
         geometria = QgsGeometry(elemento.geometry())
         if geometria.isNull() or geometria.isEmpty():
@@ -332,6 +338,13 @@ def subir_elementos(origen, destino, correspondencia):
         except QgsCsException:
             fuera_de_su_sistema.append(elemento.id())
             continue
+        valida = C.valida_en_grados(geometria, multi)
+        if valida is None:
+            rotas.append(elemento.id())
+            continue
+        if valida is not geometria:
+            ajustadas += 1
+            geometria = valida
         nuevo = QgsFeature(campos)
         nuevo.setGeometry(geometria)
         for de_qgis, en_geosian in correspondencia.items():
@@ -342,6 +355,8 @@ def subir_elementos(origen, destino, correspondencia):
         nuevos.append(nuevo)
     if fuera_de_su_sistema:
         return False, f"No se ha subido nada. {C.fuera_de_su_sistema(fuera_de_su_sistema)}"
+    if rotas:
+        return False, f"No se ha subido nada. {C.geometrias_rotas(rotas)}"
     if not nuevos:
         return True, "La capa de QGIS no tiene elementos con geometría."
     if not destino.isEditable():
@@ -350,7 +365,8 @@ def subir_elementos(origen, destino, correspondencia):
         destino.rollBack()
         return False, "QGIS no pudo preparar los elementos."
     if destino.commitChanges():
-        return True, f"Subidos {len(nuevos):,} elementos.".replace(",", ".") + saltados(sin_geometria)
+        return True, (f"Subidos {len(nuevos):,} elementos.".replace(",", ".") + saltados(sin_geometria)
+                      + ajustados(ajustadas))
     errores = _motivos(destino.commitErrors())
     destino.rollBack()
     return False, f"No se ha subido nada. {errores}"
@@ -363,6 +379,15 @@ def saltados(sin_geometria):
     if sin_geometria == 1:
         return " Uno sin geometría se ha quedado fuera."
     return f" {sin_geometria:,} sin geometría se han quedado fuera.".replace(",", ".")
+
+
+def ajustados(cuantos):
+    """Los que se rehicieron al pasarlos a grados (``valida_en_grados``), para que se sepa."""
+    if not cuantos:
+        return ""
+    if cuantos == 1:
+        return " Uno se cortaba a sí mismo al pasarlo a grados y se ha corregido."
+    return f" {cuantos:,} se cortaban a sí mismos al pasarlos a grados y se han corregido.".replace(",", ".")
 
 
 def _motivos(errores):

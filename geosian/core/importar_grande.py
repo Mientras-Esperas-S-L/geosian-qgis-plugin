@@ -126,6 +126,10 @@ def empaquetar(origen, campos, correspondencia, tipo, ruta, avance=None, cancela
             except QgsCsException:
                 fuera_de_su_sistema.append(elemento.id())
                 continue
+            geometria = C.valida_en_grados(geometria, multi)
+            if geometria is None:
+                no_validas.append(elemento.id())
+                continue
             nuevo = QgsFeature(campos_gpkg)
             nuevo.setGeometry(geometria)
             for de_qgis, indice in indices.items():
@@ -142,11 +146,7 @@ def empaquetar(origen, campos, correspondencia, tipo, ruta, avance=None, cancela
     finally:
         del escritor
     if no_validas:
-        muestra = ", ".join(str(i) for i in no_validas[:5])
-        raise NoSePuede(
-            f"{len(no_validas)} elementos tienen la geometría rota (por ejemplo: {muestra}). "
-            "Arréglalos en QGIS (Vectorial › Herramientas de geometría › Reparar geometrías) y repite."
-        )
+        raise NoSePuede(C.geometrias_rotas(no_validas))
     if fuera_de_su_sistema:
         raise NoSePuede(C.fuera_de_su_sistema(fuera_de_su_sistema))
     return escritos, sin_geometria
