@@ -11,6 +11,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   grupos del árbol del proyecto, como carpetas en la web. Lo que no se puede
   llevar (graduado, por reglas) se avisa antes de subir. Necesita un servidor
   que lo entienda; uno anterior crea la capa como antes.
+- El aspecto de la geometría del editor nuevo de LAD de la web: borde de los
+  polígonos (sin borde, color y grosor), grosor de las líneas y borde de los
+  puntos. Si el LAD no dice nada del borde, se ve como hasta ahora.
 - "Condiciones combinadas…" en el menú de la capa: el mismo árbol de filtros
   que la web (y, o, grupos), guardado en la capa. Necesita un servidor que lo
   entienda; si no, la capa no abre en vez de abrir sin filtrar.
@@ -79,6 +82,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   vacía. Ahora se corrige al pasarlo a grados y se dice cuántos. Si la geometría
   ya está rota en QGIS, se avisa antes de crear la capa, con el elemento.
 - Cuando GreenCityControl rechaza una geometría, el aviso dice dónde está.
+- Lo mismo al guardar una edición en una capa abierta en metros (pegar, dibujar,
+  mover vértices): el polígono que se corta al pasarlo a grados se corrige en vez
+  de tumbar el guardado. Y la corrección ya no deja una parte suelta sin área.
 - El estilo por defecto no pintaba los valores de una selección múltiple: en
   QGIS 4 una lista no se convierte en texto. Ahora casa como en la web, y una
   lista vacía cuenta como vacía.

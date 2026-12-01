@@ -26,6 +26,7 @@ from geosian.core import crear_capa as C
 from geosian.core import importar_grande as I
 from geosian.core.errors import ApiError
 from geosian.provider.edicion import texto_de_error
+from geosian.provider.uri import build_uri
 from tests.test_crear_capa import crear_y_abrir, memoria
 from tests.test_edicion_atributos import CONEXION, servidor  # noqa: F401
 
@@ -74,6 +75,7 @@ class TestValidaEnGrados:
         assert valida is not None and valida.isGeosValid()
         assert QgsWkbTypes.flatType(valida.wkbType()) == QgsWkbTypes.MultiPolygon
         assert valida.area() == pytest.approx(en_grados.area(), rel=1e-6)
+        assert valida.constGet().partCount() == 1  # sin la astilla del pico
 
     def test_una_valida_no_se_toca(self, app):
         en_grados = C.geometria_para_geosian(QgsGeometry.fromWkt(NORMAL), a_grados(), True)
@@ -150,3 +152,51 @@ def test_el_error_del_servidor_dice_donde():
     assert texto == (
         "elemento nuevo: Las partes se solapan o el contorno se corta a sí mismo. (en -4.43305, 36.71419)"
     )
+
+
+class TestEdicionEnMetros:
+    """Pegar o dibujar en una capa de GreenCityControl abierta en metros."""
+
+    def abrir_en_metros(self, servidor):  # noqa: F811
+        from geosian.gui import edicion
+
+        capa, _ = crear_y_abrir(servidor, [{"name": "nombre", "title": "Nombre", "type": "string"}], "MultiPolygon")
+        uri = build_uri(CONEXION, 4, capa["id"])
+        uri += ("&" if "?" in uri else "?") + "crs=EPSG:25830"
+        metros = QgsVectorLayer(uri, "Zona verde", "geosian")
+        assert metros.isValid() and metros.crs().authid() == "EPSG:25830"
+        assert edicion.enganchar(metros)
+        return metros
+
+    def test_un_alta_con_pico_llega_valida(self, servidor):  # noqa: F811
+        from tests.test_edicion_atributos import lotes
+
+        capa = self.abrir_en_metros(servidor)
+        nuevo = QgsFeature(capa.fields())
+        nuevo.setGeometry(QgsGeometry.fromWkt(CON_PICO))
+        assert capa.startEditing()
+        assert capa.addFeature(nuevo)
+        assert capa.commitChanges(), capa.commitErrors()
+
+        from geosian.core.compat import geometry_from_geojson
+
+        [alta] = lotes(servidor)[-1]["crear"]
+        enviada = geometry_from_geojson(alta["geometry"])
+        assert enviada.isGeosValid()
+        # Sin la astilla de área cero que deja makeValid: una sola parte.
+        assert enviada.constGet().partCount() == 1
+
+    def test_lo_roto_en_qgis_se_manda_tal_cual(self, servidor):  # noqa: F811
+        from tests.test_edicion_atributos import lotes
+
+        capa = self.abrir_en_metros(servidor)
+        nuevo = QgsFeature(capa.fields())
+        nuevo.setGeometry(QgsGeometry.fromWkt(PAJARITA))
+        assert capa.startEditing()
+        assert capa.addFeature(nuevo)
+        capa.commitChanges()
+
+        from geosian.core.compat import geometry_from_geojson
+
+        [alta] = lotes(servidor)[-1]["crear"]
+        assert not geometry_from_geojson(alta["geometry"]).isGeosValid()

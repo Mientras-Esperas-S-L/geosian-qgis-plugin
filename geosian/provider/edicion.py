@@ -34,6 +34,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QDate, QDateTime, QEventLoop, QTime, QTimer, QVariant
 
 from ..core import adjuntos as A
+from ..core import crear_capa as C
 from ..core import lotes_sin_respuesta as pendientes
 from ..core import schema as S
 from ..core.errors import (
@@ -246,7 +247,13 @@ class Edicion:
         geometria.get().dropMValue()
         wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
         if self._crs.isValid() and self._crs != wgs84:
+            valida_en_su_sistema = geometria.isGeosValid()
             geometria.transform(QgsCoordinateTransform(self._crs, wgs84, QgsProject.instance()))
+            # Válida en metros y rota en grados (un pico de milímetros, típico de planos de
+            # CAD): se corrige, como al subir capas. Lo roto ya en QGIS lo rechaza Geosian
+            # y el aviso dice dónde.
+            if valida_en_su_sistema:
+                geometria = C.valida_en_grados(geometria, geometria.isMultipart()) or geometria
         return json.loads(geometria.asJson())
 
     def _pedir_versiones_que_faltan(self, fids):
