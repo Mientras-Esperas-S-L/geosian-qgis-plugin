@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- El aspecto de la geometría del editor nuevo de LAD de la web: borde de los
+  polígonos (sin borde, color y grosor), grosor de las líneas y borde de los
+  puntos. Si el LAD no dice nada del borde, se ve como hasta ahora.
 - "Condiciones combinadas…" en el menú de la capa: el mismo árbol de filtros
   que la web (y, o, grupos), guardado en la capa. Necesita un servidor que lo
   entienda; si no, la capa no abre en vez de abrir sin filtrar.

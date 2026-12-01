@@ -149,6 +149,44 @@ def geometry_default(schema, geometry_type):
     return FALLBACK_POLYGON + (alfa,)
 
 
+def geometry_outline(schema, geometry_type):
+    """El borde que pide el LAD (editor nuevo de la web), o None si no pide nada.
+
+    Las claves son las que ofrece ``ladGeometryStyles.js`` y lee ``getGeometryStyleColors``:
+    ``polyStyle.outline`` (false, sin borde), ``outline-color`` (negro si no se da) y
+    ``outline-width``; ``lineStyle.width``; ``pointStyle.stroke-color`` (y si no, el
+    ``lineStyle.color``). Sin ninguna, el borde sigue siendo el relleno oscurecido de las
+    teselas (``stroke_of``), como hasta ahora.
+
+    Returns:
+        ``{"color": rgba o None, "width": px o None}``; ``color`` None deja el oscurecido.
+    """
+    geometrias = ((schema or {}).get("styles") or {}).get("geometries")
+    if not isinstance(geometrias, dict):
+        return None
+    familia = geometry_family(geometry_type)
+
+    def ancho(valor):
+        try:
+            return max(1.0, float(valor)) if valor else None
+        except (TypeError, ValueError):
+            return None
+
+    if familia == "polygon":
+        estilo = geometrias.get("polyStyle") or {}
+        if estilo.get("outline") is False:
+            return {"color": (0, 0, 0, 0), "width": None}
+        if not estilo.get("outline-color") and not estilo.get("outline-width"):
+            return None
+        color = hex_to_rgba(estilo["outline-color"], 255) if estilo.get("outline-color") else (0, 0, 0, 255)
+        return {"color": color, "width": ancho(estilo.get("outline-width"))}
+    if familia == "line":
+        grosor = ancho((geometrias.get("lineStyle") or {}).get("width"))
+        return {"color": None, "width": grosor} if grosor else None
+    borde = (geometrias.get("pointStyle") or {}).get("stroke-color") or (geometrias.get("lineStyle") or {}).get("color")
+    return {"color": hex_to_rgba(borde, 255), "width": None} if borde else None
+
+
 def base_style(schema, geometry_type):
     """Reglas de color del estilo base de una capa.
 

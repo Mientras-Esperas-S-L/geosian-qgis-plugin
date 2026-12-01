@@ -65,20 +65,24 @@ def _rgba(color):
     return ",".join(str(int(c)) for c in color)
 
 
-def make_symbol(familia, color, punto=None):
+def make_symbol(familia, color, punto=None, contorno=None):
     """Símbolo de QGIS para un color de relleno de Geosian.
 
     ``punto``: diámetro del círculo como ``(metros, mínimo px, máximo px)``, con
     metros ``None`` si es fijo; por omisión, el de la capa sin vista.
+    ``contorno``: el borde que pide el LAD (``styles.geometry_outline``); sin él, el
+    relleno oscurecido de 1 px.
     """
-    borde = styles.stroke_of(color)
+    contorno = contorno or {}
+    borde = contorno.get("color") or styles.stroke_of(color)
+    grosor = contorno.get("width") or OUTLINE_WIDTH_PX
     if familia == "point":
         simbolo = QgsMarkerSymbol.createSimple(
             {
                 "name": "circle",
                 "color": _rgba(color),
                 "outline_color": _rgba(borde),
-                "outline_width": str(OUTLINE_WIDTH_PX),
+                "outline_width": str(grosor),
                 "outline_width_unit": "Pixel",
             }
         )
@@ -96,8 +100,12 @@ def make_symbol(familia, color, punto=None):
         # En las teselas del frontal la línea va con el color oscurecido.
         simbolo = QgsLineSymbol.createSimple({"line_color": _rgba(borde)})
         capa = simbolo.symbolLayer(0)
-        capa.setWidth(2)
         capa.setWidthUnit(QgsUnitTypes.RenderPixels)
+        if contorno.get("width"):
+            # Grosor del LAD, en píxeles fijos como lo dibuja la web en GeoJSON.
+            capa.setWidth(contorno["width"])
+            return simbolo
+        capa.setWidth(2)
         capa.setDataDefinedProperty(
             QgsSymbolLayer.PropertyStrokeWidth,
             QgsProperty.fromExpression(_px_desde_metros(LINE_WIDTH_M, LINE_MIN_PX, LINE_MAX_PX)),
@@ -107,8 +115,10 @@ def make_symbol(familia, color, punto=None):
         {
             "color": _rgba(color),
             "outline_color": _rgba(borde),
-            "outline_width": str(OUTLINE_WIDTH_PX),
+            "outline_width": str(grosor),
             "outline_width_unit": "Pixel",
+            # Sin borde (``outline: false``): sin trazo, no un trazo transparente.
+            "outline_style": "no" if borde[3] == 0 else "solid",
         }
     )
 
@@ -191,7 +201,8 @@ def base_renderer(schema, geometry_type, resolver):
     """
     familia = styles.geometry_family(geometry_type)
     estilo = styles.base_style(schema, geometry_type)
-    return _rules_renderer(familia, estilo, resolver)
+    contorno = styles.geometry_outline(schema, geometry_type)
+    return _rules_renderer(familia, estilo, resolver, lambda color: make_symbol(familia, color, contorno=contorno))
 
 
 def _rules_renderer(familia, estilo, resolver, fabrica=None):
