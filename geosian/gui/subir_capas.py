@@ -3,7 +3,8 @@
 Para empezar un mapa desde QGIS, o añadirle capas que estaban en ficheros aparte. Cada
 capa marcada se crea con sus campos (LAD mínimo, como «Crear capa en este mapa…») y sus
 elementos, empaquetada como GeoPackage y una detrás de otra en segundo plano
-(``ImportarCapas``). Formularios, listas, partes y colores se completan después en la web.
+(``ImportarCapas``), con sus colores y sus grupos como carpetas (``core/simbologia_lad.py``).
+Formularios, listas y partes se completan después en la web.
 """
 
 from qgis.PyQt.QtCore import Qt
@@ -18,7 +19,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
 )
 
-from ..core import connections
+from ..core import connections, simbologia_lad
 from ..core import crear_capa as C
 from .crear_capa import (
     APP,
@@ -54,7 +55,8 @@ class SubirCapasDialog(QDialog):
             "Marca las capas que quieres subir (si tenías algunas seleccionadas en el panel de "
             "capas, salen marcadas solo esas). Cada una se crea con sus campos y sus elementos, "
             f"una detrás de otra en segundo plano; aparecen en {APP} cuando han entrado enteras. "
-            f"{QUIEN_LA_VE} Formularios, listas, partes y colores se completan después en la web."
+            f"{QUIEN_LA_VE} Se llevan sus colores y sus grupos como carpetas; formularios, listas y "
+            "partes se completan después en la web."
         )
         explicacion.setWordWrap(True)
 
@@ -87,6 +89,7 @@ class SubirCapasDialog(QDialog):
         geometria = C.tipo_de_geometria(capa)
         campos, fuera, correspondencia = C.campos_de(capa)
         motivo = C.motivo_para_no_subir(capa, campos)
+        extras, avisos_extras = simbologia_lad.extras(capa, correspondencia)
         total = C.contar_elementos(capa)
         fila = self.tabla.rowCount()
         self.tabla.insertRow(fila)
@@ -108,6 +111,7 @@ class SubirCapasDialog(QDialog):
                 avisos.append("Ya hay una capa con este nombre en el mapa: cámbialo.")
             if fuera:
                 avisos.append("No se llevan: " + ", ".join(fuera))
+            avisos += avisos_extras
         for col, texto in (
             (COL_ELEMENTOS, f"{total:,}".replace(",", ".")),
             (COL_GEOMETRIA, geometria or "—"),
@@ -116,11 +120,11 @@ class SubirCapasDialog(QDialog):
             celda = QTableWidgetItem(texto)
             celda.setFlags(solo_lectura)
             self.tabla.setItem(fila, col, celda)
-        self.capas.append((capa, geometria, campos, correspondencia, total))
+        self.capas.append((capa, geometria, campos, correspondencia, total, extras))
 
     def _aceptar(self):
         elegidas, nombres = [], set()
-        for fila, (capa, geometria, campos, correspondencia, total) in enumerate(self.capas):
+        for fila, (capa, geometria, campos, correspondencia, total, extras) in enumerate(self.capas):
             if self.tabla.item(fila, COL_CAPA).checkState() != Qt.CheckState.Checked:
                 continue
             nombre = self.tabla.item(fila, COL_NOMBRE).text().strip()
@@ -134,7 +138,7 @@ class SubirCapasDialog(QDialog):
                 self.estado.setText(ya_existe(nombre))
                 return
             nombres.add(nombre.casefold())
-            datos = {"name": nombre, "geometry_type": geometria, "campos": campos, "elementos": total}
+            datos = {"name": nombre, "geometry_type": geometria, "campos": campos, "elementos": total, **extras}
             elegidas.append((capa, datos, correspondencia))
         if not elegidas:
             self.estado.setText("Marca al menos una capa.")

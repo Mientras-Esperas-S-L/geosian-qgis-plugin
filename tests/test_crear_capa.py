@@ -315,7 +315,9 @@ class TestDialogo:
 
             d._crear()
 
-            cuerpo = next(datos for ruta, datos in servidor.peticiones if ruta.endswith("/layers/crear/"))
+            cuerpo = dict(next(datos for ruta, datos in servidor.peticiones if ruta.endswith("/layers/crear/")))
+            # Y sus colores (tests/test_colores_y_carpetas.py).
+            assert "lineStyle" in cuerpo.pop("estilos")["geometries"]
             assert cuerpo == {"name": "Tramos", "geometry_type": "MultiLineString",
                               "campos": [{"name": "tramo", "title": "tramo", "type": "string"}]}
             assert "MultiLineString" in d.resumen.text()

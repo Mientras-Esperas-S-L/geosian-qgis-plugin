@@ -9,8 +9,10 @@ Dos formas (``core/crear_capa.py`` y la API ``maps/<id>/layers/crear/``):
   ``MAX_ELEMENTOS``, en una tarea de QGIS: se empaquetan en un GeoPackage, suben a trozos y
   el servidor los importa; la capa aparece al terminar (``core/importar_grande.py``).
 
-Lo demás (listas, partes, fotos, colores) se completa en la web. La capa nueva la ve el
-grupo de quien la crea y va en la carpeta «Nuevas desde QGIS».
+Con una capa de QGIS se llevan también sus colores (símbolo único o por categorías) y
+sus grupos del árbol del proyecto, como carpetas (``core/simbologia_lad.py``). Lo demás
+(listas, partes, fotos) se completa en la web. La capa nueva la ve el grupo de quien la
+crea; sin grupos en QGIS, va en la carpeta «Nuevas desde QGIS».
 """
 
 import os
@@ -51,7 +53,7 @@ from qgis.PyQt.QtWidgets import (
     QVBoxLayout,
 )
 
-from ..core import connections, subidas_abiertas
+from ..core import connections, simbologia_lad, subidas_abiertas
 from ..core import crear_capa as C
 from ..core import importar_grande as I
 from ..core.errors import (
@@ -173,7 +175,8 @@ class CrearCapaDialog(QDialog):
         disp.addRow("", self.con_elementos)
 
         aviso = QLabel(
-            f"{QUIEN_LA_VE} Listas, partes, fotos y colores se completan después en la web de GCC."
+            f"{QUIEN_LA_VE} De una capa de QGIS se llevan sus colores y sus carpetas; listas, partes y "
+            "fotos se completan después en la web de GCC."
         )
         aviso.setWordWrap(True)
         self.estado = QLabel("")
@@ -235,6 +238,7 @@ class CrearCapaDialog(QDialog):
 
     def _al_cambiar_capa_qgis(self, capa):
         self.campos, self.fuera, self.correspondencia = ([], [], {})
+        self.extras = {}
         self.geometria = None
         self.total_elementos = 0
         self.motivo = None
@@ -244,6 +248,7 @@ class CrearCapaDialog(QDialog):
             return
         self.geometria = C.tipo_de_geometria(capa)
         self.campos, self.fuera, self.correspondencia = C.campos_de(capa)
+        self.extras, avisos = simbologia_lad.extras(capa, self.correspondencia)
         self.motivo = C.motivo_para_no_subir(capa, self.campos)
         lineas = []
         if self.motivo:
@@ -259,6 +264,9 @@ class CrearCapaDialog(QDialog):
             lineas.append("Sin campos: la capa tendrá solo geometría; los campos se añaden en la web.")
         if self.fuera:
             lineas.append("No se llevan (tipo no admitido): " + ", ".join(self.fuera) + ".")
+        if self.extras.get("carpeta"):
+            lineas.append("Carpeta: " + " › ".join(self.extras["carpeta"]) + ".")
+        lineas += avisos
         self.resumen.setText("\n".join(lineas))
         total = self.total_elementos = C.contar_elementos(capa)
         self.con_elementos.setText(f"Subir también sus {total:,} elementos".replace(",", "."))
@@ -292,7 +300,7 @@ class CrearCapaDialog(QDialog):
             if self.motivo:
                 self.estado.setText(self.motivo)
                 return
-            datos = {"name": nombre, "geometry_type": self.geometria, "campos": self.campos}
+            datos = {"name": nombre, "geometry_type": self.geometria, "campos": self.campos, **self.extras}
             if self.con_elementos.isChecked() and self.total_elementos > C.MAX_ELEMENTOS:
                 # La crea el servidor al importar; aquí no se pide nada.
                 self.grande = {**datos, "elementos": self.total_elementos}
@@ -698,7 +706,7 @@ def crear_capa(dock, datos_mapa, parent=None):
     elif añadidas:
         dock.iface.messageBar().pushSuccess(
             "GreenCityControl",
-            seguro(f"Capa «{capa.get('name')}» creada. Sus formularios, partes y colores se completan en la web."),
+            seguro(f"Capa «{capa.get('name')}» creada. Sus formularios, listas y partes se completan en la web."),
         )
     if not añadidas:
         QMessageBox.warning(parent, "GreenCityControl", "La capa se ha creado, pero no se pudo abrir en QGIS.")

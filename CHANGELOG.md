@@ -6,6 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Al crear o subir una capa de QGIS se llevan sus colores (símbolo único o por
+  categorías de un campo que se sube: relleno, opacidad, borde y grosor) y sus
+  grupos del árbol del proyecto, como carpetas en la web. Lo que no se puede
+  llevar (graduado, por reglas) se avisa antes de subir. Necesita un servidor
+  que lo entienda; uno anterior crea la capa como antes.
 - El aspecto de la geometría del editor nuevo de LAD de la web: borde de los
   polígonos (sin borde, color y grosor), grosor de las líneas y borde de los
   puntos. Si el LAD no dice nada del borde, se ve como hasta ahora.
