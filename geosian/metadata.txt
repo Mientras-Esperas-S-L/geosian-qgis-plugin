@@ -4,7 +4,7 @@ qgisMinimumVersion=3.34
 qgisMaximumVersion=4.99
 description=Abre en QGIS los mapas y capas de GreenCityControl a través de su API, con sus permisos, fichas, partes, fotos, vistas y filtros. Edición con las reglas de la web.
 about=GreenCityControl es una plataforma de gestión de datos geoespaciales para servicios urbanos. Este complemento convierte QGIS en un cliente más de la plataforma: registra un proveedor de datos propio que habla con la API de GreenCityControl, de modo que las capas no son ficheros ni una conexión directa a la base de datos, sino datos vivos del servidor, con los permisos de cada usuario. Las fichas se generan a partir del esquema de cada capa, con sus partes, fotos y archivos; las vistas, las etiquetas y los fondos son los de la web, y los cambios hechos en GCC llegan solos. Las capas se editan con las herramientas de QGIS y se guardan en GreenCityControl todo o nada, con bloqueo optimista: si otra persona cambió lo mismo, QGIS pregunta. Suprimir retira (pasa a «no disponible»), nunca borra.
-version=0.3.9-dev
+version=0.3.10-dev
 author=Mientras Esperas S.L.
 email=desarrollo@greencitycontrol.com
 
@@ -20,7 +20,15 @@ deprecated=False
 server=False
 hasProcessingProvider=False
 
-changelog=0.3.9-dev
+changelog=0.3.10-dev
+    - Al subir una capa se llevan sus colores (símbolo único o por categorías
+      de un campo que se sube) y sus grupos de QGIS, como carpetas en la web.
+      Lo que no se puede llevar se avisa antes de subir.
+    - El borde de los polígonos, el grosor de las líneas y el borde de los
+      puntos del editor nuevo de LAD de la web.
+    - Al guardar una edición, un polígono que se corta a sí mismo al pasarlo a
+      grados se corrige, como al subir la capa.
+    0.3.9-dev
     - Al subir una capa en metros, un polígono que se corta a sí mismo al
       pasarlo a grados se corrige en vez de dejar la capa vacía; lo que ya está
       roto en QGIS se avisa antes de crear la capa, con el elemento.
