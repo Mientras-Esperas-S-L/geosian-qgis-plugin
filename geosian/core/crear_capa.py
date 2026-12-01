@@ -102,9 +102,16 @@ def valida_en_grados(geometria, multi):
         arreglada = arreglada.convertGeometryCollectionToSubclass(tipo)
     if arreglada.isNull() or arreglada.isEmpty() or arreglada.type() != tipo:
         return None
+    if tipo == QgsWkbTypes.PolygonGeometry and arreglada.isMultipart():
+        # El pico sale como una parte aparte sin área (1e-13 de la buena): fuera.
+        total = arreglada.area()
+        partes = [p for p in arreglada.asGeometryCollection() if p.area() > total * 1e-9]
+        arreglada = QgsGeometry.collectGeometry(partes) if partes else QgsGeometry()
+        if arreglada.isEmpty():
+            return None
     if multi:
         arreglada.convertToMultiType()
-    elif arreglada.isMultipart():
+    elif arreglada.isMultipart() and (arreglada.constGet().partCount() != 1 or not arreglada.convertToSingleType()):
         return None
     return arreglada if arreglada.isGeosValid() else None
 
