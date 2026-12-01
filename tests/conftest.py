@@ -16,6 +16,11 @@ import pytest
 # La base de autenticación de las pruebas, aparte: nunca la del perfil de quien las
 # corre. QGIS la lee de aquí al arrancar.
 os.environ.setdefault("QGIS_AUTH_DB_DIR_PATH", tempfile.mkdtemp(prefix="geosian-auth-"))
+# Y los ajustes (conexiones, subidas abiertas…), en un perfil nuevo en cada ejecución. Con
+# el perfil de quien las corre, una prueba que se cae sin limpiar deja una conexión que
+# sale la primera en el panel, y las que miran la primera conexión fallan después.
+# QGIS lo pone bajo la carpeta de datos del usuario (XDG_DATA_HOME), así que se cambia esa.
+os.environ["XDG_DATA_HOME"] = tempfile.mkdtemp(prefix="geosian-perfil-")
 
 qgis_core = pytest.importorskip("qgis.core")
 
