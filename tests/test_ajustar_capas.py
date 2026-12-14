@@ -248,8 +248,37 @@ class TestLaVuelta:
         estilos, aviso = L.estilos_de(capa, A.correspondencia_de(capa))
 
         assert aviso is None
-        assert estilos["colors"] == [{"attribute": "especie", "default": "#888888", "allowed_values": {
-            "Platanus x hispanica": "#ff0000", "Tilia platyphyllos": "#00aa00"}}]
+        assert estilos["colors"][0]["attribute"] == "especie"
+        assert estilos["colors"][0]["allowed_values"] == {"Platanus x hispanica": "#ff0000", "Tilia platyphyllos": "#00aa00"}
+
+    def test_lo_que_no_se_toca_queda_como_en_la_web(self, servidor, monkeypatch):  # noqa: F811
+        # Devel, 14/12: retocar un color por valor cambiaba la opacidad de la capa (0,9 de los
+        # colores por valor) y añadía un color por defecto que no tenía.
+        web = {"styles": {
+            "geometries": {"pointStyle": {"fill-color": "#ffcc00", "stroke-color": "#232323"}},
+            "colors": [{"attribute": "especie", "allowed_values": {"Platanus x hispanica": "#4caf50"}}]}}
+        capa = de_gcc()
+        monkeypatch.setattr(type(capa.dataProvider()), "schema", property(lambda self: web))
+        from geosian.core import symbology
+
+        renderizador, _ = symbology.base_renderer(web, "points", lambda nombre: nombre)
+        capa.setRenderer(renderizador)
+        renderizador.rootRule().children()[0].symbol().setColor(QColor("#ff9800"))
+
+        estilos, _ = L.estilos_de(capa, A.correspondencia_de(capa))
+
+        assert estilos == {"colors": [{"attribute": "especie", "allowed_values": {"Platanus x hispanica": "#ff9800"}}],
+                           "geometries": web["styles"]["geometries"]}
+
+    def test_con_color_por_defecto_en_la_web_sigue_ahi(self, servidor, monkeypatch):  # noqa: F811
+        capa = de_gcc()
+        monkeypatch.setattr(type(capa.dataProvider()), "schema", property(lambda self: WEB))
+        renderizador = con_colores_de_la_web(capa)
+        next(r for r in renderizador.rootRule().children() if r.isElse()).symbol().setColor(QColor("#123456"))
+
+        estilos, _ = L.estilos_de(capa, A.correspondencia_de(capa))
+
+        assert estilos["colors"][0]["default"] == "#123456" and "geometries" not in estilos
 
     def test_unas_reglas_hechas_a_mano_no(self, servidor):  # noqa: F811
         from qgis.core import QgsRuleBasedRenderer
@@ -294,3 +323,33 @@ class TestLaVuelta:
 
         # El color, el mismo; y sin grosor: el de la web por omisión crece con el zoom.
         assert estilos == {"geometries": {"lineStyle": {"color": "#91522d"}}}
+
+
+POLIGONO_WEB = {"styles": {"geometries": {"polyStyle": {"fill-opacity": 1.0, "outline-color": "#1e3c1e"}}}}
+
+
+class TestOtrosEnPoligonos:
+    """La opacidad de la capa es la de «Otros», no la de los colores por valor (0,9 en la web)."""
+
+    def otros(self):
+        from geosian.core import styles, symbology
+
+        return symbology.make_symbol("polygon", styles.geometry_default(POLIGONO_WEB, "multi_polygons"))
+
+    def test_sin_tocar_no_cambia_nada(self, app):
+        from qgis.core import QgsWkbTypes
+
+        geometrias = {"polyStyle": {"fill-opacity": 1.0, "outline-color": "#1e3c1e"}}
+        L._otros_en_la_geometria(geometrias, self.otros(), QgsWkbTypes.PolygonGeometry, POLIGONO_WEB, "multi_polygons")
+
+        assert geometrias == POLIGONO_WEB["styles"]["geometries"]
+
+    def test_su_color_y_su_opacidad_si(self, app):
+        from qgis.core import QgsWkbTypes
+
+        simbolo = self.otros()
+        simbolo.setColor(QColor(255, 0, 0, 128))
+        geometrias = {"polyStyle": {"fill-opacity": 1.0, "outline-color": "#1e3c1e"}}
+        L._otros_en_la_geometria(geometrias, simbolo, QgsWkbTypes.PolygonGeometry, POLIGONO_WEB, "multi_polygons")
+
+        assert geometrias == {"polyStyle": {"fill-opacity": 0.5, "outline-color": "#1e3c1e", "fill-color": "#ff0000"}}

@@ -12,6 +12,7 @@ Pedido por Jose (30/11/2026): al subir sus capas se perdían los colores y las c
 """
 
 import re
+from copy import deepcopy
 
 from qgis.core import (
     QgsCategorizedSymbolRenderer,
@@ -138,15 +139,14 @@ def _por_reglas_de_la_web(capa, renderizador, familia, correspondencia):
     """
     from .styles import match_expression
 
-    reglas, otros, primero = [], None, None
+    reglas, otros = [], None
     for regla in renderizador.rootRule().children():
         if regla.children() or regla.symbol() is None:
             return None
         if not regla.active():
             continue
-        primero = primero or regla.symbol().clone()
         if regla.isElse():
-            otros = _hex(regla.symbol().color())
+            otros = regla.symbol().clone()
             continue
         filtro = regla.filterExpression() or ""
         casa = _REGLA_DE_LA_WEB.match(filtro)
@@ -173,13 +173,43 @@ def _por_reglas_de_la_web(capa, renderizador, familia, correspondencia):
     if len(colores) > 1:
         for prioridad, regla in enumerate(colores, start=1):
             regla["priority"] = prioridad
-    if otros:
-        colores[0]["default"] = otros
     estilos = {"colors": colores}
-    geometria = _de_simbolo(primero, familia, con_relleno=False) if primero else None
-    if geometria:
-        estilos["geometries"] = geometria
+    # El aspecto de la geometría, el que ya tiene en la web: el servidor lo sustituye entero, y
+    # QGIS no lo pinta todo igual (los colores por valor van siempre a 0,9 de opacidad en la
+    # web, la de la capa es solo para «Otros»). Solo cambia lo que se ha tocado de «Otros».
+    proveedor = capa.dataProvider()
+    esquema = getattr(proveedor, "schema", None) or {}
+    tipo = getattr(getattr(proveedor, "layer_uri", None), "geometry_type", None)
+    geometrias = deepcopy(((esquema.get("styles") or {}).get("geometries")) or {})
+    con_defecto = any(isinstance(r, dict) and r.get("default")
+                      for r in ((esquema.get("styles") or {}).get("colors") or []))
+    if otros is not None and con_defecto:
+        colores[0]["default"] = _hex(otros.color())
+    elif otros is not None and tipo:
+        _otros_en_la_geometria(geometrias, otros, familia, esquema, tipo)
+    if geometrias:
+        estilos["geometries"] = geometrias
     return estilos, None
+
+
+def _otros_en_la_geometria(geometrias, simbolo, familia, esquema, tipo):
+    """El color (y en polígonos la opacidad) de «Otros», si no es el que ya pinta la web."""
+    from .styles import geometry_default
+
+    try:
+        r, g, b, a = geometry_default(esquema, tipo)
+    except Exception:
+        return
+    color = simbolo.color()
+    nuevo = _hex(color)
+    clave, campo = {QgsWkbTypes.PolygonGeometry: ("polyStyle", "fill-color"),
+                    QgsWkbTypes.LineGeometry: ("lineStyle", "color")}.get(familia, ("pointStyle", "fill-color"))
+    if nuevo != f"#{r:02x}{g:02x}{b:02x}":
+        geometrias.setdefault(clave, {})[campo] = nuevo
+    if familia == QgsWkbTypes.PolygonGeometry:
+        opacidad = round(max(0.0, min(1.0, simbolo.opacity() * color.alphaF())), 2)
+        if abs(opacidad - a / 255) >= 0.01:
+            geometrias.setdefault(clave, {})["fill-opacity"] = opacidad
 
 
 def _de_simbolo(simbolo, familia, con_relleno=True):
