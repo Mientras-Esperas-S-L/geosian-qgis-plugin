@@ -717,6 +717,24 @@ class Handler(BaseHTTPRequestHandler):
             self._json(cuerpo, estado)
             return
 
+        ajustar = re.match(r"^/api/v1/maps/(\d+)/layers/(\d+)/ajustar/$", partes.path)
+        if ajustar:
+            # Como POST maps/<id>/layers/<capa>/ajustar/ (tarea 530); sin él, el 404 de Django.
+            Handler.peticiones.append((partes.path, datos))
+            if self.server.sin_ajustar:
+                cuerpo = b"<h1>Not Found</h1>"
+                self.send_response(404)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(cuerpo)))
+                self.end_headers()
+                self.wfile.write(cuerpo)
+                return
+            if int(ajustar.group(2)) not in self.server.permisos:
+                self._json({"error": "No encuentro esa capa, o no tienes permiso para verla."}, 404)
+                return
+            self._json({"id": int(ajustar.group(2)), "estilos": datos.get("estilos"), "carpeta": datos.get("carpeta")})
+            return
+
         crear = re.match(r"^/api/v1/maps/(\d+)/layers/crear/$", partes.path)
         if crear:
             Handler.peticiones.append((partes.path, datos))
@@ -924,6 +942,8 @@ class _Servidor(HTTPServer):
         # Capas creadas con maps/<id>/layers/crear/: sus elementos, aparte.
         self.elementos_de_capa = {}
         self.sin_layer_create = False
+        # Un servidor anterior a «ajustar/» (tarea 530).
+        self.sin_ajustar = False
         # Importaciones a trozos: id → estado; trozos que se pierden una vez; las vueltas
         # que pasa «importando» antes de acabar.
         self.importaciones = {}

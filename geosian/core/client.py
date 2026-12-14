@@ -260,6 +260,15 @@ class GeosianClient:
         self.layers(map_id)
         return self._config_teselas.get(map_id)
 
+    def ajustar_capa(self, map_id, layer_id, datos):
+        """Colores y carpeta de una capa que ya está en GCC
+        (``maps/<id>/layers/<capa>/ajustar/``, ``core/ajustar_capa.py``)."""
+        # POST y no PATCH: QgsBlockingNetworkRequest no sabe hacer PATCH, y el servidor
+        # admite los dos.
+        resultado = self._post(f"{API_PREFIX}/maps/{map_id}/layers/{layer_id}/ajustar/", datos)
+        self.forget_layers()
+        return resultado
+
     def crear_capa(self, map_id, datos):
         """Crea una capa en el mapa (``maps/<id>/layers/crear/``) y devuelve la capa.
 
