@@ -41,6 +41,38 @@ def carpeta_en_el_mapa(capa, nombre_mapa=None, raiz=None):
     return ruta
 
 
+def sin_cambios(capa):
+    """Si la simbología es la que el complemento le puso al abrirla con los colores de la web.
+
+    Entonces no hay nada que mandar, y mandarla podría cambiar algo sin querer: QGIS no
+    pinta todo exactamente igual que la web (grosores, bordes por omisión).
+    """
+    from . import symbology
+
+    proveedor = capa.dataProvider()
+    actual = capa.renderer()
+    if actual is None or getattr(proveedor, "view", None) is not None:
+        return False
+    try:
+        resolver = symbology.field_resolver(proveedor.fields(), proveedor.attr_map)
+        esperado, _ = symbology.base_renderer(proveedor.schema, proveedor.layer_uri.geometry_type, resolver)
+    except Exception:
+        return False
+    return _xml(esperado) == _xml(actual)
+
+
+def _xml(renderizador):
+    """El renderizador como XML, sin las claves al azar de cada regla y cada capa de símbolo."""
+    import re
+
+    from qgis.core import QgsReadWriteContext
+    from qgis.PyQt.QtXml import QDomDocument
+
+    documento = QDomDocument()
+    documento.appendChild(renderizador.save(documento, QgsReadWriteContext()))
+    return re.sub(r' (?:key|id)="\{[^"]*\}"', "", documento.toString())
+
+
 def envio(capa, nombre_mapa=None, colores=True, carpeta=True):
     """``(datos, avisos)``: el cuerpo de ``ajustar/`` para esta capa.
 
@@ -48,7 +80,12 @@ def envio(capa, nombre_mapa=None, colores=True, carpeta=True):
     aviso lo dice; sin nada que mandar, ``datos`` queda vacío.
     """
     datos, avisos = {}, []
-    if colores:
+    if colores and capa.dataProvider().layer_uri.view_id:
+        avisos.append(f"«{capa.name()}» está abierta con una vista: sus colores son los de la vista y no se "
+                      "mandan. Para cambiar los de la capa, ábrela sin vista.")
+    elif colores and sin_cambios(capa):
+        avisos.append("Sus colores son los que tiene en la web: no se mandan.")
+    elif colores:
         estilos, aviso = simbologia_lad.estilos_de(capa, correspondencia_de(capa))
         if estilos:
             datos["estilos"] = estilos

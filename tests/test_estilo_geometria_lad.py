@@ -81,6 +81,11 @@ class TestLinea:
         assert capa.width() == 4
         assert not capa.dataDefinedProperties().property(symbology.QgsSymbolLayer.PropertyStrokeWidth).isActive()
 
+    def test_el_color_tal_cual_como_la_web(self, app):
+        # Desde la 559 la web no oscurece la línea; aquí tampoco (530: si no, cada viaje la oscurecía).
+        for schema in (lad(lineStyle={"color": "#123456"}), lad(lineStyle={"color": "#123456", "width": 4})):
+            assert rgba(simbolo(schema, "multi_lines").color())[:3] == (0x12, 0x34, 0x56)
+
     def test_sin_grosor_como_siempre(self, app):
         capa = simbolo(lad(lineStyle={"color": "#123456"}), "multi_lines")
 

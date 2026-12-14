@@ -17,9 +17,11 @@ from qgis.core import (
     QgsRendererCategory,
     QgsVectorLayer,
 )
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QMenu
 
 from geosian.core import ajustar_capa as A
+from geosian.core import simbologia_lad as L
 from tests.fake_server import MAPAS
 from tests.test_crear_capa import memoria
 from tests.test_edicion_atributos import CONEXION, URI, servidor  # noqa: F401
@@ -204,3 +206,91 @@ class _Vista:
 
     def selectedLayers(self):
         return list(self._seleccionadas)
+
+
+# Prueba en QGIS contra devel (14/12/2026): abrir el mapa y reenviar sin tocar nada oscurecía
+# las líneas, y los colores por valor de la web (reglas) no se podían reenviar.
+
+WEB = {"styles": {"colors": [{"attribute": "especie", "allowed_values": {
+    "Platanus x hispanica": "#ff0000", "Tilia platyphyllos": "#0000ff"}, "default": "#888888"}]}}
+
+
+def con_colores_de_la_web(capa, schema=WEB):
+    from geosian.core import symbology
+
+    renderizador, _ = symbology.base_renderer(schema, "points", lambda nombre: nombre)
+    capa.setRenderer(renderizador)
+    return renderizador
+
+
+class TestLaVuelta:
+    def test_abierta_tal_cual_no_manda_colores(self, servidor):  # noqa: F811
+        from geosian.core import symbology
+
+        capa = de_gcc()
+        proveedor = capa.dataProvider()
+        renderizador, _ = symbology.base_renderer(
+            proveedor.schema, proveedor.layer_uri.geometry_type,
+            symbology.field_resolver(proveedor.fields(), proveedor.attr_map))
+        capa.setRenderer(renderizador)
+        with EnGrupos(capa, MAPA):
+            datos, avisos = A.envio(capa, MAPA)
+
+        assert "estilos" not in datos and datos["carpeta"] == []
+        assert avisos == ["Sus colores son los que tiene en la web: no se mandan."]
+
+    def test_las_reglas_de_la_web_retocadas_se_mandan(self, servidor):  # noqa: F811
+        capa = de_gcc()
+        renderizador = con_colores_de_la_web(capa)
+        tilo = next(r for r in renderizador.rootRule().children() if "Tilia" in (r.filterExpression() or ""))
+        tilo.symbol().setColor(QColor("#00aa00"))
+
+        estilos, aviso = L.estilos_de(capa, A.correspondencia_de(capa))
+
+        assert aviso is None
+        assert estilos["colors"] == [{"attribute": "especie", "default": "#888888", "allowed_values": {
+            "Platanus x hispanica": "#ff0000", "Tilia platyphyllos": "#00aa00"}}]
+
+    def test_unas_reglas_hechas_a_mano_no(self, servidor):  # noqa: F811
+        from qgis.core import QgsRuleBasedRenderer
+
+        capa = de_gcc()
+        raiz = QgsRuleBasedRenderer.Rule(None)
+        raiz.appendChild(QgsRuleBasedRenderer.Rule(QgsMarkerSymbol.createSimple({}), filterExp='"altura" > 10'))
+        capa.setRenderer(QgsRuleBasedRenderer(raiz))
+
+        estilos, aviso = L.estilos_de(capa, A.correspondencia_de(capa))
+
+        assert estilos is None and "no se llevan" in aviso
+
+    def test_una_regla_apagada_no_se_manda(self, servidor):  # noqa: F811
+        capa = de_gcc()
+        renderizador = con_colores_de_la_web(capa)
+        next(r for r in renderizador.rootRule().children() if "Tilia" in (r.filterExpression() or "")).setActive(False)
+
+        estilos, _ = L.estilos_de(capa, A.correspondencia_de(capa))
+
+        assert list(estilos["colors"][0]["allowed_values"]) == ["Platanus x hispanica"]
+
+    def test_con_una_vista_no_se_mandan_sus_colores(self, servidor):  # noqa: F811
+        capa = de_gcc()
+        por_especie(capa)
+        capa.dataProvider().layer_uri.view_id = 7
+        with EnGrupos(capa, MAPA, "Lote 1"):
+            datos, avisos = A.envio(capa, MAPA)
+
+        assert "estilos" not in datos and datos["carpeta"] == ["Lote 1"]
+        assert "abierta con una vista" in avisos[0]
+
+    def test_la_linea_va_y_vuelve_con_su_color(self, app):
+        from geosian.core import symbology
+
+        capa = memoria("LineString?crs=EPSG:4326&field=firme:string", "Caminos")
+        renderizador, _ = symbology.base_renderer({"styles": {"geometries": {"lineStyle": {"color": "#91522d"}}}},
+                                                  "multi_lines", lambda nombre: nombre)
+        capa.setRenderer(renderizador)
+
+        estilos, _ = L.estilos_de(capa, {"firme": "firme"})
+
+        # El color, el mismo; y sin grosor: el de la web por omisión crece con el zoom.
+        assert estilos == {"geometries": {"lineStyle": {"color": "#91522d"}}}
