@@ -202,7 +202,16 @@ def base_renderer(schema, geometry_type, resolver):
     familia = styles.geometry_family(geometry_type)
     estilo = styles.base_style(schema, geometry_type)
     contorno = styles.geometry_outline(schema, geometry_type)
-    return _rules_renderer(familia, estilo, resolver, lambda color: make_symbol(familia, color, contorno=contorno))
+
+    def fabrica(color):
+        # La línea, con su color tal cual: así la pinta la web desde la 559 (11/12/2026), también
+        # por teselas. Oscurecida solo en las vistas. Oscurecerla aquí hacía que, al mandar los
+        # colores de vuelta (530), cada viaje la dejara un 40 % más oscura.
+        if familia == "line":
+            return make_symbol(familia, color, contorno={**(contorno or {}), "color": color})
+        return make_symbol(familia, color, contorno=contorno)
+
+    return _rules_renderer(familia, estilo, resolver, fabrica)
 
 
 def _rules_renderer(familia, estilo, resolver, fabrica=None):

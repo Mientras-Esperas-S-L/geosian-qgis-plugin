@@ -5,6 +5,7 @@ from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QAction
 
 from .gui import celdas, edicion, leyendas, realtime_hub, sesion
+from .gui.ajustar_capas import menu_de_ajustar
 from .gui.avisos import seguro
 from .gui.browser_dock import GeosianBrowserDock, menu_de_etiquetas
 from .gui.condiciones_combinadas import menu_de_condiciones
@@ -97,6 +98,7 @@ class GeosianPlugin:
             menu_de_etiquetas(menu, capa)
             menu_de_filtros(menu, capa, self.iface.mainWindow())
             menu_de_condiciones(menu, capa, self.iface.mainWindow())
+            menu_de_ajustar(menu, capa, self.iface, self.iface.mainWindow())
 
     def unload(self):
         realtime_hub.unwatch_project()

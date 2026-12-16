@@ -4,16 +4,21 @@
   las claves que ofrece el editor de LAD de la web y lee el mapa
   (``ladGeometryStyles.js``, ``getGeometryStyleColors``). Símbolo único: el aspecto de la
   geometría. Por categorías sobre un campo que se sube: además, una regla de color por
-  valor. Lo demás (graduado, por reglas, por expresión) no se lleva y se dice.
+  valor. Las reglas que pone el complemento al abrir una capa de GCC, también. Lo demás
+  (graduado, otras reglas, por expresión) no se lleva y se dice.
 - **Carpeta**: los grupos de la capa en el árbol del proyecto, de fuera hacia dentro.
 
 Pedido por Jose (30/11/2026): al subir sus capas se perdían los colores y las carpetas.
 """
 
+import re
+from copy import deepcopy
+
 from qgis.core import (
     QgsCategorizedSymbolRenderer,
     QgsLayerTreeGroup,
     QgsProject,
+    QgsRuleBasedRenderer,
     QgsSingleSymbolRenderer,
     QgsUnitTypes,
     QgsWkbTypes,
@@ -71,6 +76,10 @@ def estilos_de(capa, correspondencia):
         return ({"geometries": geometria} if geometria else None), None
     if isinstance(renderizador, QgsCategorizedSymbolRenderer):
         return _por_categorias(capa, renderizador, familia, correspondencia)
+    if isinstance(renderizador, QgsRuleBasedRenderer):
+        hecho = _por_reglas_de_la_web(capa, renderizador, familia, correspondencia)
+        if hecho is not None:
+            return hecho
     tipo = renderizador.type() if renderizador is not None else "ninguna"
     return None, (f"Los colores de «{capa.name()}» no se llevan (simbología «{tipo}»): solo los de "
                   "símbolo único y por categorías. Se ponen después en la web.")
@@ -115,6 +124,94 @@ def _por_categorias(capa, renderizador, familia, correspondencia):
     return estilos, None
 
 
+# Lo que escribe ``styles.match_expression`` en cada regla de color de la web (``symbology``).
+_REGLA_DE_LA_WEB = re.compile(
+    r"""^try\(array_to_string\("((?:[^"]|"")+)", ','\), to_string\("(?:[^"]|"")+"\)\) = '((?:[^']|'')*)'(?: AND |$)"""
+)
+
+
+def _por_reglas_de_la_web(capa, renderizador, familia, correspondencia):
+    """Las reglas que pone el complemento al abrir una capa coloreada en la web, con los
+    colores que tengan ahora. ``None`` si las reglas no son esas (las ha cambiado alguien).
+
+    Al abrir una capa de GCC, sus colores por valor llegan como reglas (``symbology.
+    _rules_renderer``), no por categorías: sin esto no se podían retocar y mandar de vuelta.
+    """
+    from .styles import match_expression
+
+    reglas, otros = [], None
+    for regla in renderizador.rootRule().children():
+        if regla.children() or regla.symbol() is None:
+            return None
+        if not regla.active():
+            continue
+        if regla.isElse():
+            otros = regla.symbol().clone()
+            continue
+        filtro = regla.filterExpression() or ""
+        casa = _REGLA_DE_LA_WEB.match(filtro)
+        if casa is None:
+            return None
+        campo, valor = casa.group(1).replace('""', '"'), casa.group(2).replace("''", "'")
+        if not filtro.startswith(match_expression(campo, valor)):
+            return None
+        if campo not in correspondencia:
+            return None
+        reglas.append((correspondencia[campo], valor, _hex(regla.symbol().color())))
+    if not reglas:
+        return None
+    # Una regla del LAD por atributo, en el orden en que se evalúan; la primera, con el resto.
+    colores, por_atributo = [], {}
+    for atributo, valor, color in reglas:
+        if atributo not in por_atributo:
+            por_atributo[atributo] = {"attribute": atributo, "allowed_values": {}}
+            colores.append(por_atributo[atributo])
+        por_atributo[atributo]["allowed_values"][valor] = color
+    if sum(len(r["allowed_values"]) for r in colores) > MAX_VALORES:
+        return None, (f"«{capa.name()}» tiene más de {MAX_VALORES} colores por valor: no se llevan. "
+                      "Se ponen después en la web.")
+    if len(colores) > 1:
+        for prioridad, regla in enumerate(colores, start=1):
+            regla["priority"] = prioridad
+    estilos = {"colors": colores}
+    # El aspecto de la geometría, el que ya tiene en la web: el servidor lo sustituye entero, y
+    # QGIS no lo pinta todo igual (los colores por valor van siempre a 0,9 de opacidad en la
+    # web, la de la capa es solo para «Otros»). Solo cambia lo que se ha tocado de «Otros».
+    proveedor = capa.dataProvider()
+    esquema = getattr(proveedor, "schema", None) or {}
+    tipo = getattr(getattr(proveedor, "layer_uri", None), "geometry_type", None)
+    geometrias = deepcopy(((esquema.get("styles") or {}).get("geometries")) or {})
+    con_defecto = any(isinstance(r, dict) and r.get("default")
+                      for r in ((esquema.get("styles") or {}).get("colors") or []))
+    if otros is not None and con_defecto:
+        colores[0]["default"] = _hex(otros.color())
+    elif otros is not None and tipo:
+        _otros_en_la_geometria(geometrias, otros, familia, esquema, tipo)
+    if geometrias:
+        estilos["geometries"] = geometrias
+    return estilos, None
+
+
+def _otros_en_la_geometria(geometrias, simbolo, familia, esquema, tipo):
+    """El color (y en polígonos la opacidad) de «Otros», si no es el que ya pinta la web."""
+    from .styles import geometry_default
+
+    try:
+        r, g, b, a = geometry_default(esquema, tipo)
+    except Exception:
+        return
+    color = simbolo.color()
+    nuevo = _hex(color)
+    clave, campo = {QgsWkbTypes.PolygonGeometry: ("polyStyle", "fill-color"),
+                    QgsWkbTypes.LineGeometry: ("lineStyle", "color")}.get(familia, ("pointStyle", "fill-color"))
+    if nuevo != f"#{r:02x}{g:02x}{b:02x}":
+        geometrias.setdefault(clave, {})[campo] = nuevo
+    if familia == QgsWkbTypes.PolygonGeometry:
+        opacidad = round(max(0.0, min(1.0, simbolo.opacity() * color.alphaF())), 2)
+        if abs(opacidad - a / 255) >= 0.01:
+            geometrias.setdefault(clave, {})["fill-opacity"] = opacidad
+
+
 def _de_simbolo(simbolo, familia, con_relleno=True):
     """``styles.geometries`` de un símbolo de QGIS, o None."""
     if simbolo is None:
@@ -139,7 +236,8 @@ def _de_simbolo(simbolo, familia, con_relleno=True):
         return {"polyStyle": estilo}
     if familia == QgsWkbTypes.LineGeometry:
         estilo = {"color": _hex(color)} if con_relleno else {}
-        if capa is not None and hasattr(capa, "width"):
+        # Un grosor que crece con el zoom es el de la web por omisión: no se manda.
+        if capa is not None and hasattr(capa, "width") and not _grosor_variable(capa):
             grosor = _px(capa.width(), capa.widthUnit())
             if grosor:
                 estilo["width"] = grosor
@@ -148,6 +246,12 @@ def _de_simbolo(simbolo, familia, con_relleno=True):
     if capa is not None and hasattr(capa, "strokeColor"):
         estilo["stroke-color"] = _hex(capa.strokeColor())
     return {"pointStyle": estilo} if estilo else None
+
+
+def _grosor_variable(capa):
+    from qgis.core import QgsSymbolLayer
+
+    return capa.dataDefinedProperties().property(QgsSymbolLayer.PropertyStrokeWidth).isActive()
 
 
 def _hex(qcolor):
